@@ -14,7 +14,9 @@ class MedicoController extends Controller
     // Lista todos los médicos
     public function index()
     {
-        $medicos = Medico::with('especialidad')->orderBy('apellidos')->orderBy('nombres')->get();
+        // REC-01 (paso 4): solo los médicos de la IPS de la sesión.
+        $medicos = Medico::deLaEmpresa()->with('especialidad')
+            ->orderBy('apellidos')->orderBy('nombres')->get();
         $seccionActiva = 'medicos';
         return view('admin.medicos.medico.index', compact('medicos', 'seccionActiva'));
     }
@@ -72,7 +74,7 @@ class MedicoController extends Controller
     // Formulario para editar un médico existente
     public function edit($cedula)
     {
-        $medico = Medico::findOrFail($cedula);
+        $medico = Medico::deLaEmpresa()->findOrFail($cedula);
         $especialidades = Especialidad::orderBy('nombre')->get();
         $seccionActiva = 'medicos';
         return view('admin.medicos.medico.edit', compact('medico', 'especialidades', 'seccionActiva'));
@@ -82,7 +84,7 @@ class MedicoController extends Controller
     // si llegan vacías, se dejan las que ya tenía.
     public function update(Request $request, $cedula)
     {
-        $medico = Medico::findOrFail($cedula);
+        $medico = Medico::deLaEmpresa()->findOrFail($cedula);
 
         $datos = $request->validate([
             'nombres'          => 'required|string|max:100',
@@ -113,7 +115,7 @@ class MedicoController extends Controller
     // Activa o desactiva la cuenta del médico (en vez de eliminarlo)
     public function cambiarEstado($cedula)
     {
-        $medico = Medico::findOrFail($cedula);
+        $medico = Medico::deLaEmpresa()->findOrFail($cedula);
         $medico->estado = $medico->estado === 'activo' ? 'inactivo' : 'activo';
         $medico->save();
 

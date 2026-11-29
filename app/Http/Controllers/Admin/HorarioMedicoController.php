@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin\Consultorio;
 use App\Models\Admin\HorarioMedico;
 use App\Models\Admin\Medico;
+use App\Services\Empresa\ReglasExiste;
 use Illuminate\Http\Request;
 
 class HorarioMedicoController extends Controller
@@ -13,7 +14,12 @@ class HorarioMedicoController extends Controller
     // Lista todos los horarios (con médico y consultorio resueltos)
     public function index()
     {
-        $horarios = HorarioMedico::with(['medico.especialidad', 'consultorio'])
+        // HorarioMedico no tiene global scope: se filtra por su médico.
+        $horarios = HorarioMedico::with([
+                'medico' => fn ($q) => $q->deLaEmpresa(),
+                'medico.especialidad', 'consultorio',
+            ])
+            ->whereHas('medico', fn ($q) => $q->deLaEmpresa())
             ->orderBy('fecha')
             ->orderBy('hora_inicio')
             ->get();
@@ -25,7 +31,7 @@ class HorarioMedicoController extends Controller
     // Formulario para crear un horario
     public function create()
     {
-        $medicos = Medico::where('estado', 'activo')->orderBy('apellidos')->get();
+        $medicos = Medico::deLaEmpresa()->where('estado', 'activo')->orderBy('apellidos')->get();
         $consultorios = Consultorio::where('activo', true)->orderBy('nombre')->get();
         $seccionActiva = 'medicos';
         return view('admin.medicos.horario.create', compact('medicos', 'consultorios', 'seccionActiva'));
@@ -50,8 +56,13 @@ class HorarioMedicoController extends Controller
     // Formulario para editar un horario
     public function edit($id)
     {
-        $horario = HorarioMedico::with('medico', 'consultorio')->findOrFail($id);
-        $medicos = Medico::orderBy('apellidos')->get();
+        $horario = HorarioMedico::with([
+                'medico' => fn ($q) => $q->deLaEmpresa(),
+                'consultorio',
+            ])
+            ->whereHas('medico', fn ($q) => $q->deLaEmpresa())
+            ->findOrFail($id);
+        $medicos = Medico::deLaEmpresa()->orderBy('apellidos')->get();
         $consultorios = Consultorio::orderBy('nombre')->get();
         $seccionActiva = 'medicos';
         return view('admin.medicos.horario.edit', compact('horario', 'medicos', 'consultorios', 'seccionActiva'));
@@ -60,7 +71,7 @@ class HorarioMedicoController extends Controller
     // Actualiza el horario
     public function update(Request $request, $id)
     {
-        $horario = HorarioMedico::findOrFail($id);
+        $horario = HorarioMedico::whereHas('medico', fn ($q) => $q->deLaEmpresa())->findOrFail($id);
         $datos = $this->validar($request);
 
         if ($this->hayTraslape($datos, $horario->id)) {
@@ -77,7 +88,7 @@ class HorarioMedicoController extends Controller
     // Activa o desactiva el horario (en vez de eliminarlo)
     public function cambiarEstado($id)
     {
-        $horario = HorarioMedico::findOrFail($id);
+        $horario = HorarioMedico::whereHas('medico', fn ($q) => $q->deLaEmpresa())->findOrFail($id);
         $horario->activo = !$horario->activo;
         $horario->save();
 
@@ -93,7 +104,7 @@ class HorarioMedicoController extends Controller
     private function validar(Request $request): array
     {
         return $request->validate([
-            'cedula_medico'   => 'required|exists:medico,cedula',
+            'cedula_medico'   => ['required', ReglasExiste::enEmpresa('medico', 'cedula')],
             'id_consultorio'  => 'required|exists:consultorio,id',
             'fecha'           => 'required|date',
             'hora_inicio'     => 'required|date_format:H:i',

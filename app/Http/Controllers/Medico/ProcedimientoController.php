@@ -8,6 +8,7 @@ use App\Models\Admin\DetalleProcedimiento;
 use App\Models\Admin\Procedimiento;
 use App\Models\Admin\TipoProcedimiento;
 use App\Models\Usuario;
+use App\Services\Empresa\ReglasExiste;
 use Illuminate\Http\Request;
 
 class ProcedimientoController extends Controller
@@ -26,10 +27,16 @@ class ProcedimientoController extends Controller
         $detalles = collect();
 
         if ($cedulaBuscada !== '') {
-            $paciente = Usuario::with(['tipoDocumento', 'tipoUsuario'])->find($cedulaBuscada);
+            // REC-01 (paso 4): solo pacientes de la IPS del médico en sesión.
+            $paciente = Usuario::pacientesDeLaEmpresa()
+                ->with(['tipoDocumento', 'tipoUsuario'])
+                ->find($cedulaBuscada);
 
             if ($paciente) {
-                $procedimientos = Procedimiento::with(['medico', 'tipoProcedimiento', 'detalles'])
+                $procedimientos = Procedimiento::with([
+                        'medico' => fn ($q) => $q->deLaEmpresa(),
+                        'tipoProcedimiento', 'detalles',
+                    ])
                     ->where('cedula_paciente', $paciente->cedula)
                     ->orderBy('fecha', 'desc')
                     ->get();
@@ -60,8 +67,8 @@ class ProcedimientoController extends Controller
     public function storeProcedimiento(Request $request)
     {
         $datos = $request->validate([
-            'cedula_paciente'       => 'required|exists:usuarios,cedula',
-            'id_cita'               => 'nullable|exists:cita,id',
+            'cedula_paciente'       => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
+            'id_cita'               => ['nullable', ReglasExiste::enEmpresa('cita', 'id')],
             'id_tipo_procedimiento' => 'nullable|exists:tipo_procedimiento,id',
             'fecha'                 => 'required|date',
             'descripcion'           => 'required|string|max:255|exists:catalogo_procedimiento,nombre',
@@ -108,7 +115,7 @@ class ProcedimientoController extends Controller
     public function storeDetalleProcedimiento(Request $request)
     {
         $datos = $request->validate([
-            'id_procedimiento' => 'required|exists:procedimiento,id',
+            'id_procedimiento' => ['required', ReglasExiste::enEmpresa('procedimiento', 'id')],
             'descripcion'      => 'required|string|max:255',
             'cantidad'         => 'required|integer|min:1',
             'resultado'        => 'nullable|string',
@@ -161,7 +168,13 @@ class ProcedimientoController extends Controller
     // Actualiza un detalle de procedimiento existente (solo el autor del procedimiento)
     public function updateDetalleProcedimiento(Request $request, $id)
     {
-        $detalle = DetalleProcedimiento::with('procedimiento')->findOrFail($id);
+        // DetalleProcedimiento no tiene global scope: se filtra vía su
+        // procedimiento para que un id de otra IPS devuelva 404.
+        $detalle = DetalleProcedimiento::with([
+                'procedimiento' => fn ($q) => $q->deLaEmpresa(),
+            ])
+            ->whereHas('procedimiento', fn ($q) => $q->deLaEmpresa())
+            ->findOrFail($id);
 
         abort_unless((int) $detalle->procedimiento->cedula_medico === $this->cedulaMedico(), 403);
         $this->abortarSiRegistroEnCitaAtendida($detalle);

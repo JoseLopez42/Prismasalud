@@ -40,13 +40,13 @@ class DashboardController extends Controller
             ],
             [
                 'icono' => 'usuarios',
-                'numero' => Usuario::where('tipo_usuario_id', 2)->where('activo', true)->count(),
+                'numero' => Usuario::pacientesDeLaEmpresa()->where('activo', true)->count(),
                 'texto' => 'Pacientes activos',
                 'ruta'  => route('usuarios.index'),
             ],
             [
                 'icono' => 'medicos',
-                'numero' => Medico::where('estado', 'activo')->count(),
+                'numero' => Medico::deLaEmpresa()->where('estado', 'activo')->count(),
                 'texto' => 'Médicos activos',
                 'ruta'  => route('medico.index'),
             ],
@@ -59,7 +59,13 @@ class DashboardController extends Controller
         ];
 
         // Panel de citas: próximas citas activas (hoy en adelante)
-        $citasProximas = CitaMedica::with(['paciente', 'medico', 'consultorio', 'tipoCita', 'estadoCita'])
+        // El global scope de CitaMedica filtra las citas; las relaciones
+        // paciente/medico no lo tienen y también deben limitarse a la IPS.
+        $citasProximas = CitaMedica::with([
+                'paciente' => fn ($q) => $q->deLaEmpresa(),
+                'medico' => fn ($q) => $q->deLaEmpresa(),
+                'consultorio', 'tipoCita', 'estadoCita',
+            ])
             ->where('activo', true)
             ->whereDate('fecha', '>=', $hoy)
             ->orderBy('fecha')

@@ -2,6 +2,7 @@
 
 namespace App\Models\Admin;
 
+use App\Services\Empresa\ContextoEmpresa;
 use Illuminate\Database\Eloquent\Model;
 
 class Medico extends Model
@@ -21,6 +22,19 @@ class Medico extends Model
 
     // Nunca exponer la contraseña (ni siquiera en collect() / toArray())
     protected $hidden = ['contrasena'];
+
+    /**
+     * REC-01 (paso 4): ámbito explícito para los listados de médicos. El modelo
+     * Medico no tiene global scope, así que los paneles lo piden en cada
+     * consulta. Sin empresa en sesión se usa 0: no devuelve filas.
+     */
+    public function scopeDeLaEmpresa($consulta): void
+    {
+        $consulta->where(
+            $consulta->getModel()->qualifyColumn('empresa_id'),
+            ContextoEmpresa::empresaIdSesion() ?? 0
+        );
+    }
 
     // Compatibilidad con el partial "acciones_fila", que espera un
     // booleano $activo como en el resto de tablas del panel.

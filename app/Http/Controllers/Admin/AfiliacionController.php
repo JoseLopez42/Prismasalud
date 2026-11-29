@@ -9,7 +9,6 @@ use App\Models\Admin\Estado;
 use App\Models\Admin\Parentesco;
 use App\Models\Admin\TipoAfiliacion;
 use App\Models\Admin\TipoDocumento;
-use App\Models\Admin\Usuario;
 use App\Models\Admin\Pais;
 use App\Models\Admin\Genero;
 use App\Models\Admin\EstadoCivil;
@@ -21,6 +20,9 @@ use App\Models\Admin\Ocupacion;
 use App\Models\Admin\TipoSangre;
 use App\Models\SubTipoPaciente;
 use App\Models\Empresa;
+use App\Models\Usuario;
+use App\Services\Empresa\ContextoEmpresa;
+use App\Services\Empresa\ReglasExiste;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -74,10 +76,19 @@ class AfiliacionController extends Controller
         // Empresa (IPS) del administrador: ya está registrada con su NIT.
         $empresa = $this->empresaDelAdmin();
 
+        // REC-01 (paso 4): la IPS de los usuarios creados aquí la impone la
+        // sesión del administrador; nunca se toma del formulario.
+        $empresaId = ContextoEmpresa::empresaIdSesion();
+
+        if ($empresaId === null) {
+            return back()->withInput()->with('error', 'No se pudo identificar la IPS del administrador en sesión.');
+        }
+
         $request->validate([
             'fecha_afiliacion'   => 'required|date',
             'id_tipo_afiliacion' => 'required|exists:regimen,id_regimen',
-            'cc_usuario'         => 'required|exists:usuarios,cedula',
+            // REC-01 (paso 4): el cotizante debe pertenecer a la misma IPS.
+            'cc_usuario'         => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
             'origen_beneficiario'=> 'required|in:sin,nuevo',
 
             // Campos adicionales del afiliado, almacenados en beneficiarios
@@ -200,7 +211,7 @@ class AfiliacionController extends Controller
                     'fecha_nacimiento' => $request->nuevo_fecha_nacimiento,
                 ] + $this->camposDemograficos($request));
 
-                Usuario::create([
+                $usuario = Usuario::create([
                     'cedula'                => $request->nuevo_cc_afiliado,
                     'nombres'               => $request->nuevo_nombres,
                     'apellidos'             => $request->nuevo_apellidos,
@@ -215,6 +226,11 @@ class AfiliacionController extends Controller
                     'activo'                => true,
                     'debe_crear_contrasena' => true,
                 ]);
+
+                // REC-01 (paso 4): empresa_id se escribe directo desde la sesión.
+                // No está en validated() ni se lee del request.
+                $usuario->empresa_id = $empresaId;
+                $usuario->save();
             }
 
             $derivados = $this->datosDelBeneficiario($ccAfiliado, $request->cc_usuario);
@@ -353,7 +369,7 @@ class AfiliacionController extends Controller
         $datos = $request->validate([
             'fecha_afiliacion'   => 'required|date',
             'id_tipo_afiliacion' => 'required|exists:regimen,id_regimen',
-            'cc_usuario'         => 'required|exists:usuarios,cedula',
+            'cc_usuario'         => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
             'cc_afiliado'        => 'nullable|exists:beneficiarios,cc_afiliado',
         ], [
             'fecha_afiliacion.required'   => 'La fecha de afiliación es obligatoria.',
@@ -518,8 +534,11 @@ class AfiliacionController extends Controller
     {
         $cedulas = Beneficiario::where('tipo_persona', 'cotizante')->pluck('cc_afiliado');
 
-        return Usuario::whereIn('cedula', $cedulas)
-            ->when($incluir, fn ($q) => $q->orWhere('cedula', $incluir))
+        return Usuario::deLaEmpresa()
+            ->where(function ($q) use ($cedulas, $incluir) {
+                $q->whereIn('cedula', $cedulas)
+                    ->when($incluir, fn ($q2) => $q2->orWhere('cedula', $incluir));
+            })
             ->orderBy('nombres')
             ->get();
     }

@@ -9,6 +9,7 @@ use App\Models\Admin\Medico;
 use App\Models\Admin\Procedimiento;
 use App\Models\Admin\TipoProcedimiento;
 use App\Models\Usuario;
+use App\Services\Empresa\ReglasExiste;
 use Illuminate\Http\Request;
 
 class ProcedimientoController extends Controller
@@ -19,13 +20,12 @@ class ProcedimientoController extends Controller
     private function catalogos(): array
     {
         return [
-            'pacientes' => Usuario::whereHas('tipoUsuario', function ($consulta) {
-                    $consulta->where('nombre', 'Paciente');
-                })
+            'pacientes' => Usuario::pacientesDeLaEmpresa()
                 ->orderBy('nombres')
                 ->get(['cedula', 'nombres', 'apellidos']),
 
-            'medicos' => Medico::where('estado', 'activo')
+            'medicos' => Medico::deLaEmpresa()
+                ->where('estado', 'activo')
                 ->orderBy('nombres')
                 ->get(['cedula', 'nombres', 'apellidos', 'id_especialidad']),
 
@@ -33,7 +33,10 @@ class ProcedimientoController extends Controller
                 ->orderBy('nombre')
                 ->get(['id', 'nombre']),
 
-            'citas' => CitaMedica::with(['paciente', 'medico'])
+            'citas' => CitaMedica::with([
+                    'paciente' => fn ($q) => $q->deLaEmpresa(),
+                    'medico' => fn ($q) => $q->deLaEmpresa(),
+                ])
                 ->orderBy('fecha', 'desc')
                 ->get(),
 
@@ -53,9 +56,10 @@ class ProcedimientoController extends Controller
     private function reglas(bool $conCatalogo = true): array
     {
         return [
-            'cedula_paciente'       => 'required|exists:usuarios,cedula',
-            'cedula_medico'         => 'required|exists:medico,cedula',
-            'id_cita'               => 'nullable|exists:cita,id',
+            // REC-01 (paso 4): pacientes, médicos y citas de la misma IPS.
+            'cedula_paciente'       => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
+            'cedula_medico'         => ['required', ReglasExiste::enEmpresa('medico', 'cedula')],
+            'id_cita'               => ['nullable', ReglasExiste::enEmpresa('cita', 'id')],
             'id_tipo_procedimiento' => 'required|exists:tipo_procedimiento,id',
             'fecha'                 => 'required|date',
             'descripcion'           => $conCatalogo
@@ -71,7 +75,11 @@ class ProcedimientoController extends Controller
      */
     public function index()
     {
-        $procedimientos = Procedimiento::with(['paciente', 'medico.especialidad', 'tipoProcedimiento', 'detalles'])
+        $procedimientos = Procedimiento::with([
+                'paciente' => fn ($q) => $q->deLaEmpresa(),
+                'medico' => fn ($q) => $q->deLaEmpresa(),
+                'medico.especialidad', 'tipoProcedimiento', 'detalles',
+            ])
             ->orderBy('fecha', 'desc')
             ->orderBy('id', 'desc')
             ->get();

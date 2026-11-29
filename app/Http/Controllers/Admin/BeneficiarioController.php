@@ -9,6 +9,7 @@ use App\Models\Admin\Eps;
 use App\Models\Admin\Parentesco;
 use App\Models\Usuario;
 use App\Models\SubTipoPaciente;
+use App\Services\Empresa\ContextoEmpresa;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,6 +46,14 @@ class BeneficiarioController extends Controller
 
     public function store(Request $request)
     {
+        // REC-01 (paso 4): la IPS del paciente la impone la sesión del
+        // administrador; el formulario nunca envía empresa_id.
+        $empresaId = ContextoEmpresa::empresaIdSesion();
+
+        if ($empresaId === null) {
+            return back()->withInput()->with('error', 'No se pudo identificar la IPS del administrador en sesión.');
+        }
+
         // En este modulo solo se crean COTIZANTES. Los beneficiarios (familiares)
         // se registran desde el modulo de Afiliaciones. Se fuerza el tipo.
         $request->merge([
@@ -110,10 +119,10 @@ class BeneficiarioController extends Controller
         // Beneficiario + cuenta de acceso, todo o nada (transacción).
         // La cuenta nace SIN contraseña útil: la persona la crea ella misma
         // la primera vez que entre con su cédula (debe_crear_contrasena = true).
-        DB::transaction(function () use ($datos, $rutaFoto) {
+        DB::transaction(function () use ($datos, $rutaFoto, $empresaId) {
             Beneficiario::create($datos);
 
-            Usuario::create([
+            $usuario = Usuario::create([
                 'cedula'                => $datos['cc_afiliado'],
                 'nombres'               => $datos['nombres'],
                 'apellidos'             => $datos['apellidos'],
@@ -129,6 +138,11 @@ class BeneficiarioController extends Controller
                 'activo'                => true,
                 'debe_crear_contrasena' => true,
             ]);
+
+            // REC-01 (paso 4): empresa_id se escribe directo desde la sesión;
+            // no viene de validated() ni del request.
+            $usuario->empresa_id = $empresaId;
+            $usuario->save();
         });
 
         $epsNombre = $datos['nit_eps'] ? Eps::find($datos['nit_eps'])?->nombre_eps : null;

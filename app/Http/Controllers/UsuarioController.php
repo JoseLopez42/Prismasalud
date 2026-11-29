@@ -28,7 +28,9 @@ class UsuarioController extends Controller
     // Lista todos los usuarios
     public function index()
     {
-        $usuarios = Usuario::with(['tipoUsuario', 'subTipoPaciente'])->get();
+        // REC-01 (paso 4): pacientes/farmaceutas por empresa_id y
+        // administradores por la empresa de su licencia.
+        $usuarios = Usuario::deLaEmpresa()->with(['tipoUsuario', 'subTipoPaciente'])->get();
         $seccionActiva = 'usuarios';
         return view('admin.usuarios.index', compact('usuarios', 'seccionActiva'));
     }
@@ -208,7 +210,8 @@ class UsuarioController extends Controller
     // Formulario para editar un usuario existente
     public function edit($cedula)
     {
-        $usuario = Usuario::findOrFail($cedula);
+        // Un id de otra IPS debe dar 404, no mostrar el registro ajeno.
+        $usuario = Usuario::deLaEmpresa()->findOrFail($cedula);
         // Solo se muestran los roles administrables (Administrador y Paciente)
         $tiposUsuario = TipoUsuario::asignables()->orderBy('id')->get();
         $ciudades = Ciudad::all();
@@ -221,7 +224,7 @@ class UsuarioController extends Controller
     // si llegan vacías, se dejan las que ya tenía.
     public function update(Request $request, $cedula)
     {
-        $usuario = Usuario::findOrFail($cedula);
+        $usuario = Usuario::deLaEmpresa()->findOrFail($cedula);
 
         // Roles permitidos en este formulario (Administrador y Paciente)
         $rolesPermitidos = TipoUsuario::asignables()->pluck('id')->all();
@@ -291,7 +294,7 @@ class UsuarioController extends Controller
     // Activa o desactiva el usuario (en vez de eliminarlo)
     public function cambiarEstado($cedula)
     {
-        $usuario = Usuario::findOrFail($cedula);
+        $usuario = Usuario::deLaEmpresa()->findOrFail($cedula);
         $usuario->activo = !$usuario->activo;
         $usuario->save();
 

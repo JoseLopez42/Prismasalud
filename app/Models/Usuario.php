@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Admin\Beneficiario;
 use App\Models\Admin\Ciudad;
 use App\Models\Admin\TipoDocumento;
+use App\Services\Empresa\ContextoEmpresa;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
@@ -54,6 +55,38 @@ class Usuario extends Model
         return [
             'codigo_expira_en' => 'datetime',
         ];
+    }
+
+    /**
+     * REC-01 (paso 4): ámbito explícito para los listados del panel. Usuarios y
+     * médicos NO tienen el global scope de los modelos clínicos, así que cada
+     * consulta debe pedirlo. Sin empresa en sesión se usa 0: no devuelve filas.
+     *
+     * Pacientes y farmaceutas guardan la IPS en su propia fila. Los
+     * administradores tienen empresa_id NULL: su IPS se deduce de la licencia
+     * asignada en usuarios.licencia_id -> licencias.empresa_id.
+     */
+    public function scopeDeLaEmpresa($consulta): void
+    {
+        $empresaId = ContextoEmpresa::empresaIdSesion() ?? 0;
+
+        $consulta->where(function ($q) use ($empresaId) {
+            $q->where('empresa_id', $empresaId)
+                ->orWhere(function ($administradores) use ($empresaId) {
+                    $administradores->whereNull('empresa_id')
+                        ->whereHas('licencia', fn ($licencia) => $licencia->where('empresa_id', $empresaId));
+                });
+        });
+    }
+
+    /**
+     * Solo los pacientes de la IPS de la sesión, para selectores y búsquedas
+     * de paciente por cédula. No incluye a los administradores.
+     */
+    public function scopePacientesDeLaEmpresa($consulta): void
+    {
+        $consulta->where('tipo_usuario_id', 2)
+            ->where('empresa_id', ContextoEmpresa::empresaIdSesion() ?? 0);
     }
 
     // Un usuario pertenece a un tipo de usuario (rol)

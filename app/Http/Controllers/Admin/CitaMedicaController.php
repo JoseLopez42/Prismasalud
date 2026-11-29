@@ -9,6 +9,7 @@ use App\Models\Admin\EstadoCita;
 use App\Models\Admin\Medico;
 use App\Models\Admin\TipoCita;
 use App\Models\Usuario;
+use App\Services\Empresa\ReglasExiste;
 use Illuminate\Http\Request;
 
 class CitaMedicaController extends Controller
@@ -16,7 +17,13 @@ class CitaMedicaController extends Controller
     // Lista todas las citas (con paciente, médico, consultorio, tipo y estado)
     public function index()
     {
-        $citas = CitaMedica::with(['paciente', 'medico.especialidad', 'consultorio', 'tipoCita', 'estadoCita'])
+        // CitaMedica ya tiene global scope; paciente y medico no, así que se
+        // restringen las relaciones para no mostrar personas de otra IPS.
+        $citas = CitaMedica::with([
+                'paciente' => fn ($q) => $q->deLaEmpresa(),
+                'medico' => fn ($q) => $q->deLaEmpresa(),
+                'medico.especialidad', 'consultorio', 'tipoCita', 'estadoCita',
+            ])
             ->orderBy('fecha', 'desc')
             ->orderBy('hora_inicio')
             ->get();
@@ -28,8 +35,8 @@ class CitaMedicaController extends Controller
     // Formulario para crear una cita
     public function create()
     {
-        $pacientes = Usuario::orderBy('apellidos')->get();
-        $medicos = Medico::where('estado', 'activo')->orderBy('apellidos')->get();
+        $pacientes = Usuario::pacientesDeLaEmpresa()->orderBy('apellidos')->get();
+        $medicos = Medico::deLaEmpresa()->where('estado', 'activo')->orderBy('apellidos')->get();
         $consultorios = Consultorio::where('activo', true)->orderBy('nombre')->get();
         $tiposCita = TipoCita::where('activo', true)->orderBy('nombre')->get();
         $estadosCita = EstadoCita::where('activo', true)->orderBy('nombre')->get();
@@ -56,9 +63,13 @@ class CitaMedicaController extends Controller
     // Formulario para editar una cita
     public function edit($id)
     {
-        $cita = CitaMedica::with('paciente', 'medico', 'consultorio', 'tipoCita', 'estadoCita')->findOrFail($id);
-        $pacientes = Usuario::orderBy('apellidos')->get();
-        $medicos = Medico::orderBy('apellidos')->get();
+        $cita = CitaMedica::with([
+                'paciente' => fn ($q) => $q->deLaEmpresa(),
+                'medico' => fn ($q) => $q->deLaEmpresa(),
+                'consultorio', 'tipoCita', 'estadoCita',
+            ])->findOrFail($id);
+        $pacientes = Usuario::pacientesDeLaEmpresa()->orderBy('apellidos')->get();
+        $medicos = Medico::deLaEmpresa()->orderBy('apellidos')->get();
         $consultorios = Consultorio::orderBy('nombre')->get();
         $tiposCita = TipoCita::orderBy('nombre')->get();
         $estadosCita = EstadoCita::orderBy('nombre')->get();
@@ -102,8 +113,9 @@ class CitaMedicaController extends Controller
     private function validar(Request $request): array
     {
         return $request->validate([
-            'cedula_usuario'  => 'required|exists:usuarios,cedula',
-            'cedula_medico'   => 'required|exists:medico,cedula',
+            // REC-01 (paso 4): solo se puede citar a personas de la misma IPS.
+            'cedula_usuario'  => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
+            'cedula_medico'   => ['required', ReglasExiste::enEmpresa('medico', 'cedula')],
             'id_consultorio'  => 'required|exists:consultorio,id',
             'id_tipo_cita'    => 'required|exists:tipo_cita,id',
             'id_estado_cita'  => 'required|exists:estado_cita,id',

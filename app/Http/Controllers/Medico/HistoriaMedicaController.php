@@ -7,6 +7,7 @@ use App\Models\Admin\Diagnostico;
 use App\Models\Admin\Enfermedad;
 use App\Models\Admin\HistoriaClinica;
 use App\Models\Usuario;
+use App\Services\Empresa\ReglasExiste;
 use Illuminate\Http\Request;
 
 class HistoriaMedicaController extends Controller
@@ -27,22 +28,35 @@ class HistoriaMedicaController extends Controller
         $enfermedades = collect();
 
         if ($cedulaBuscada !== '') {
-            $paciente = Usuario::with(['tipoDocumento', 'tipoUsuario'])->find($cedulaBuscada);
+            // REC-01 (paso 4): buscar por cédula solo entre los pacientes
+            // de la IPS del médico en sesión.
+            $paciente = Usuario::pacientesDeLaEmpresa()
+                ->with(['tipoDocumento', 'tipoUsuario'])
+                ->find($cedulaBuscada);
 
             if ($paciente) {
-                $historias = HistoriaClinica::with(['medico.especialidad', 'cita'])
+                $historias = HistoriaClinica::with([
+                    'medico' => fn ($q) => $q->deLaEmpresa(),
+                    'medico.especialidad', 'cita',
+                ])
                     ->where('cedula_paciente', $paciente->cedula)
                     ->orderBy('fecha', 'desc')
                     ->orderBy('id', 'desc')
                     ->get();
 
-                $diagnosticos = Diagnostico::with('medico.especialidad')
+                $diagnosticos = Diagnostico::with([
+                    'medico' => fn ($q) => $q->deLaEmpresa(),
+                    'medico.especialidad',
+                ])
                     ->where('cedula_paciente', $paciente->cedula)
                     ->orderBy('fecha', 'desc')
                     ->orderBy('id', 'desc')
                     ->get();
 
-                $enfermedades = Enfermedad::with('medico.especialidad')
+                $enfermedades = Enfermedad::with([
+                    'medico' => fn ($q) => $q->deLaEmpresa(),
+                    'medico.especialidad',
+                ])
                     ->where('cedula_paciente', $paciente->cedula)
                     ->orderBy('fecha', 'desc')
                     ->orderBy('id', 'desc')
@@ -62,8 +76,8 @@ class HistoriaMedicaController extends Controller
     public function storeHistoria(Request $request)
     {
         $datos = $request->validate([
-            'cedula_paciente' => 'required|exists:usuarios,cedula',
-            'id_cita'         => 'nullable|exists:cita,id',
+            'cedula_paciente' => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
+            'id_cita'         => ['nullable', ReglasExiste::enEmpresa('cita', 'id')],
             'fecha'           => 'required|date',
             'motivo_consulta' => 'nullable|string',
             'antecedentes'    => 'nullable|string',
@@ -87,8 +101,8 @@ class HistoriaMedicaController extends Controller
     public function storeDiagnostico(Request $request)
     {
         $datos = $request->validate([
-            'cedula_paciente'     => 'required|exists:usuarios,cedula',
-            'id_historia_clinica' => 'nullable|exists:historia_clinica,id',
+            'cedula_paciente'     => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
+            'id_historia_clinica' => ['nullable', ReglasExiste::enEmpresa('historia_clinica', 'id')],
             'descripcion'         => 'required|string|max:255',
             'tipo'                => 'nullable|string|max:50',
             'fecha'               => 'required|date',
@@ -112,8 +126,8 @@ class HistoriaMedicaController extends Controller
     public function storeEnfermedad(Request $request)
     {
         $datos = $request->validate([
-            'cedula_paciente'     => 'required|exists:usuarios,cedula',
-            'id_historia_clinica' => 'nullable|exists:historia_clinica,id',
+            'cedula_paciente'     => ['required', ReglasExiste::enEmpresa('usuarios', 'cedula')],
+            'id_historia_clinica' => ['nullable', ReglasExiste::enEmpresa('historia_clinica', 'id')],
             'nombre'              => 'required|string|max:150',
             'descripcion'         => 'nullable|string',
             'fecha'               => 'required|date',
@@ -161,7 +175,7 @@ class HistoriaMedicaController extends Controller
         $this->abortarSiRegistroEnCitaAtendida($diagnostico);
 
         $datos = $request->validate([
-            'id_historia_clinica' => 'nullable|exists:historia_clinica,id',
+            'id_historia_clinica' => ['nullable', ReglasExiste::enEmpresa('historia_clinica', 'id')],
             'descripcion'         => 'required|string|max:255',
             'tipo'                => 'nullable|string|max:50',
             'fecha'               => 'required|date',
@@ -180,7 +194,7 @@ class HistoriaMedicaController extends Controller
         $this->abortarSiRegistroEnCitaAtendida($enfermedad);
 
         $datos = $request->validate([
-            'id_historia_clinica' => 'nullable|exists:historia_clinica,id',
+            'id_historia_clinica' => ['nullable', ReglasExiste::enEmpresa('historia_clinica', 'id')],
             'nombre'              => 'required|string|max:150',
             'descripcion'         => 'nullable|string',
             'fecha'               => 'required|date',
