@@ -293,6 +293,10 @@ class CompraController extends Controller
             ]);
         });
 
+        // REC-01: tras la compra el administrador queda ligado a la IPS
+        // de la licencia recién creada (archivo de José: cambio mínimo).
+        $_SESSION['empresa_id'] = $licencia?->empresa_id;
+
         $mensaje = $tipo === 'renovacion'
             ? '¡Renovación registrada! Tu plan quedó inactivo y será activado por el superadministrador.'
             : '¡Compra registrada! Tu plan quedó inactivo y será activado por el superadministrador.';

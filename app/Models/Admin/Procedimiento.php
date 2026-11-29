@@ -2,11 +2,14 @@
 
 namespace App\Models\Admin;
 
+use App\Models\Concerns\FiltraPorEmpresa;
 use App\Models\Usuario;
 use Illuminate\Database\Eloquent\Model;
 
 class Procedimiento extends Model
 {
+    use FiltraPorEmpresa;
+
     protected $table = 'procedimiento';
 
     protected $fillable = [

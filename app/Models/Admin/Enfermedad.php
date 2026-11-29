@@ -2,11 +2,14 @@
 
 namespace App\Models\Admin;
 
+use App\Models\Concerns\FiltraPorEmpresa;
 use App\Models\Usuario;
 use Illuminate\Database\Eloquent\Model;
 
 class Enfermedad extends Model
 {
+    use FiltraPorEmpresa;
+
     protected $table = 'enfermedad';
 
     protected $fillable = [

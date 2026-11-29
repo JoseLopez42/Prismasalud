@@ -80,6 +80,10 @@ class VerificarLicencia
                     ->with('error', self::MENSAJE_VENCIDA);
             }
 
+            // REC-01: se refresca en cada petición desde la licencia real,
+            // sin confiar en el valor que pudiera traer la sesión.
+            $_SESSION['empresa_id'] = $licencia->empresa_id;
+
             return $next($request);
         }
 
@@ -111,6 +115,9 @@ class VerificarLicencia
             return redirect()->route('licencia.bloqueada')
                 ->with('error', self::MENSAJE_SIN_IPS);
         }
+
+        // REC-01: se refresca en cada petición desde la empresa resuelta.
+        $_SESSION['empresa_id'] = $empresa->id;
 
         if ($licencia->estado === 'suspendida') {
             return redirect()->route('licencia.bloqueada')

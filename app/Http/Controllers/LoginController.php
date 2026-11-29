@@ -69,6 +69,8 @@ class LoginController extends Controller
             $_SESSION['medico_apellidos'] = $medico->apellidos;
             $_SESSION['medico_foto']      = $medico->foto;
             $_SESSION['tipo_usuario_id']  = 3;
+            // REC-01: la IPS del médico se toma de su propio registro.
+            $_SESSION['empresa_id']       = $medico->empresa_id;
 
             // LOG DE INGRESOS: dispara el trigger trg_log_ingreso_medico
             DB::table('medico')->where('cedula', $medico->cedula)
@@ -105,6 +107,12 @@ class LoginController extends Controller
         $_SESSION['usuario_cedula']   = $usuario->cedula;
         $_SESSION['usuario_nombres']  = $usuario->nombres;
         $_SESSION['tipo_usuario_id']  = $usuario->tipo_usuario_id;
+
+        // REC-01: el administrador pertenece a la IPS de su licencia;
+        // pacientes y farmacéuticos, a la empresa de su registro.
+        $_SESSION['empresa_id'] = (int) $usuario->tipo_usuario_id === 1
+            ? $usuario->licencia?->empresa_id
+            : $usuario->empresa_id;
 
         // LOG DE INGRESOS: dispara el trigger trg_log_ingreso_usuarios
         DB::table('usuarios')->where('cedula', $usuario->cedula)

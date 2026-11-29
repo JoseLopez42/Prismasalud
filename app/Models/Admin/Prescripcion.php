@@ -2,11 +2,14 @@
 
 namespace App\Models\Admin;
 
+use App\Models\Concerns\FiltraPorEmpresa;
 use App\Models\Usuario;
 use Illuminate\Database\Eloquent\Model;
 
 class Prescripcion extends Model
 {
+    use FiltraPorEmpresa;
+
     protected $table = 'prescripcion';
 
     protected $fillable = [

@@ -239,6 +239,8 @@ class PrimerIngresoController extends Controller
         $_SESSION['usuario_cedula']  = $usuario->cedula;
         $_SESSION['usuario_nombres'] = $usuario->nombres;
         $_SESSION['tipo_usuario_id'] = $usuario->tipo_usuario_id;
+        // REC-01: el paciente recién registrado hereda la IPS de su cuenta.
+        $_SESSION['empresa_id']      = $usuario->empresa_id;
 
         // LOG DE INGRESOS: dispara el trigger trg_log_ingreso_usuarios
         DB::table('usuarios')->where('cedula', $usuario->cedula)

@@ -131,6 +131,12 @@ class SuperAdminLoginController extends Controller
         }
 
         session_regenerate_id(true);
+
+        // REC-01: el superadmin no pertenece a ninguna IPS; se borra
+        // cualquier rastro de sesión de rol que pudiera quedar.
+        unset($_SESSION['usuario_cedula'], $_SESSION['medico_cedula'],
+              $_SESSION['tipo_usuario_id'], $_SESSION['empresa_id']);
+
         $_SESSION['superadmin_id'] = $estado['id'];
         $_SESSION['superadmin_nombre'] = $estado['nombre'];
         unset($_SESSION['sa_login']);

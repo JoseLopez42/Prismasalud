@@ -77,6 +77,8 @@ trait IniciaSesionNativa
         $_SESSION['usuario_cedula'] = $usuario->cedula;
         $_SESSION['usuario_nombres'] = $usuario->nombres;
         $_SESSION['tipo_usuario_id'] = 1;
+        // REC-01: la IPS del administrador es la de su licencia activa.
+        $_SESSION['empresa_id'] = $this->empresaSesion?->id;
 
         return $usuario;
     }
@@ -89,11 +91,16 @@ trait IniciaSesionNativa
         $this->limpiarSesion();
 
         $usuario = $this->crearUsuario(2, 'Paciente', 'Sesion');
+        $empresa = $this->asegurarEmpresaSesion();
+
+        $usuario->empresa_id = $empresa->id;
+        $usuario->save();
 
         $this->usuarioSesion = $usuario;
         $_SESSION['usuario_cedula'] = $usuario->cedula;
         $_SESSION['usuario_nombres'] = $usuario->nombres;
         $_SESSION['tipo_usuario_id'] = 2;
+        $_SESSION['empresa_id'] = $empresa->id;
 
         return $usuario;
     }
@@ -121,12 +128,17 @@ trait IniciaSesionNativa
             'id_especialidad' => $especialidad->id,
         ]);
 
+        $empresa = $this->asegurarEmpresaSesion();
+        $medico->empresa_id = $empresa->id;
+        $medico->save();
+
         $this->medicoSesion = $medico;
         $_SESSION['medico_cedula'] = $medico->cedula;
         $_SESSION['medico_nombres'] = $medico->nombres;
         $_SESSION['medico_apellidos'] = $medico->apellidos;
         $_SESSION['medico_foto'] = $medico->foto;
         $_SESSION['tipo_usuario_id'] = 3;
+        $_SESSION['empresa_id'] = $empresa->id;
 
         return $medico;
     }
@@ -139,11 +151,16 @@ trait IniciaSesionNativa
         $this->limpiarSesion();
 
         $usuario = $this->crearUsuario(4, 'Farmaceuta', 'Sesion');
+        $empresa = $this->asegurarEmpresaSesion();
+
+        $usuario->empresa_id = $empresa->id;
+        $usuario->save();
 
         $this->usuarioSesion = $usuario;
         $_SESSION['usuario_cedula'] = $usuario->cedula;
         $_SESSION['usuario_nombres'] = $usuario->nombres;
         $_SESSION['tipo_usuario_id'] = 4;
+        $_SESSION['empresa_id'] = $empresa->id;
 
         return $usuario;
     }
@@ -185,6 +202,32 @@ trait IniciaSesionNativa
             'contrasena' => Hash::make('clave-prueba'),
             'tipo_usuario_id' => $tipoUsuarioId,
             'debe_crear_contrasena' => false,
+        ]);
+    }
+
+    /**
+     * REC-01: garantiza una IPS para los roles que no crean licencia
+     * (paciente, médico y farmacéutico) y la reutiliza si ya existe.
+     */
+    private function asegurarEmpresaSesion(): Empresa
+    {
+        if ($this->empresaSesion !== null) {
+            return $this->empresaSesion;
+        }
+
+        return $this->empresaSesion = Empresa::create([
+            'usuario_cedula' => $this->usuarioSesion?->cedula,
+            'nit' => fake()->unique()->numerify('998#######'),
+            'nombre' => 'IPS Sesion ' . fake()->unique()->numberBetween(1, 999999),
+            'tipo_entidad' => 'IPS',
+            'representante_legal' => 'Representante Ficticio',
+            'correo' => 'ips-sesion@example.test',
+            'telefono' => '6000000000',
+            'departamento' => 'Antioquia',
+            'ciudad' => 'Medellín',
+            'direccion' => 'Calle Ficticia 123',
+            'plan' => 'gratis',
+            'estado' => 'activa',
         ]);
     }
 
