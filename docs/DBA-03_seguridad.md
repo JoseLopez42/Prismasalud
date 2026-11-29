@@ -51,7 +51,22 @@ Acordado con José (DBA-07): los datos de catálogo no sensibles (género, estad
 
 **Limitaciones:** no se puede filtrar, ordenar ni poner índices o CHECK sobre esas columnas en SQL. Todo acceso debe pasar por el modelo `Beneficiario` (verificado: no hay `DB::table('beneficiarios')` en el código).
 
-> ⚠️ **Si se pierde o cambia `APP_KEY`, los datos cifrados no se pueden recuperar.** Cada base local queda cifrada con el `APP_KEY` de su propio `.env`.
+> ⚠️ **Si se pierde o cambia `APP_KEY`, los datos cifrados no se pueden recuperar.** Cada base local queda cifrada con el `APP_KEY` de su propio `.env`. `APP_PREVIOUS_KEYS` permite rotar la clave sin perder lectura: el encrypter prueba la clave actual y luego las anteriores, pero siempre escribe con la actual.
+
+## Auditoría y cifrado (REC-10)
+
+Migración `2026_11_28_000003_rec10_cifrar_historia_clinica`: `motivo_consulta`, `antecedentes`, `examen_fisico` y `observaciones` pasan a tener el cast `encrypted` en `App\Models\Admin\HistoriaClinica`. Las columnas ya eran `TEXT` y no cambian de tipo. La migración usa `DB::table` (sin modelo, para no depender del global scope por empresa), cifra con `Crypt::encryptString` solo los valores que aún no tienen forma de payload cifrado —por eso se puede ejecutar dos veces— y el `down()` descifra de vuelta.
+
+**Consecuencia sobre `auditoria_clinica` (no se modifican ni los triggers ni la tabla):**
+
+- `trg_auditoria_hc_update` guarda `OLD`, es decir el valor **anterior** al cambio. Las filas de auditoría que ya existían antes de REC-10 tienen estos cuatro campos en **texto plano**.
+- Cada `UPDATE` de la migración genera una fila nueva de auditoría con `OLD` = texto plano. Esas filas quedan guardadas con el texto legible y, como `trg_auditoria_clinica_no_update` y `trg_auditoria_clinica_no_delete` impiden borrarlas, **no se pueden eliminar**.
+- El `down()` genera filas de auditoría donde el valor anterior es ya texto **cifrado**. A partir de la migración, los cambios normales de la app dejan en `valores_antes` el texto cifrado (no el plano).
+- En resumen: cifrar la tabla viva no elimina el texto plano histórico conservado en auditoría.
+
+**Recomendación pendiente de decisión del instructor:** quitarle a `prisma_app` el permiso `SELECT` sobre `auditoria_clinica`, para que ese texto plano histórico no sea consultable desde la aplicación. Los triggers solo necesitan `INSERT` en la tabla, no `SELECT`, y la lectura quedaría restringida al DBA. Esta decisión no está aplicada: `auditoria_clinica` y sus triggers siguen intactos.
+
+**Pruebas:** `tests/Feature/Rec10CifradoHistoriaClinicaTest` verifica que la BD guarda ciphertext, que el modelo devuelve texto plano, que una segunda ejecución de `up()` no cifra dos veces ni genera auditoría nueva y que `down()` restaura el texto plano.
 
 ## Pendientes para producción (Hostinger)
 

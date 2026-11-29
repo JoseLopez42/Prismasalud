@@ -21,6 +21,12 @@ class HistoriaClinica extends Model
     protected $casts = [
         'fecha' => 'date',
         'activo' => 'boolean',
+        // REC-10: el texto clínico se guarda cifrado (mismo formato que Crypt::encryptString)
+        // y el modelo lo devuelve en texto plano al leerlo.
+        'motivo_consulta' => 'encrypted',
+        'antecedentes' => 'encrypted',
+        'examen_fisico' => 'encrypted',
+        'observaciones' => 'encrypted',
     ];
 
     // Paciente (usuario) al que pertenece la historia

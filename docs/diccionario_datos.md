@@ -4,7 +4,7 @@ Generado el 26/11/2026 desde `information_schema` de `unoa_pruebas`. Complementa
 
 Se documentan 50 tablas de negocio. Se excluyen `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `sessions`, `password_reset_tokens` y `migrations`.
 
-Los campos sensibles de `beneficiarios` se guardan cifrados y se exponen descifrados mediante los casts de `App\Models\Admin\Beneficiario`.
+Los campos sensibles de `beneficiarios` se guardan cifrados y se exponen descifrados mediante los casts de `App\Models\Admin\Beneficiario`. Los cuatro textos clínicos de `historia_clinica` (`motivo_consulta`, `antecedentes`, `examen_fisico` y `observaciones`) también se guardan cifrados y se leen en texto plano mediante los casts `encrypted` de `App\Models\Admin\HistoriaClinica`.
 
 ## `afiliacion`
 
@@ -578,6 +578,8 @@ Los campos sensibles de `beneficiarios` se guardan cifrados y se exponen descifr
 
 **Propósito.** Historia clínica por empresa, paciente, médico y cita; sus cambios son auditados por triggers.
 
+**Cifrado (REC-10).** `motivo_consulta`, `antecedentes`, `examen_fisico` y `observaciones` son `TEXT` (el payload cifrado es ~1,8 veces el texto original) y llevan el cast `encrypted` de Laravel: en MariaDB se ven como `eyJpdiI6...`, en la app se leen en texto plano y al guardar se vuelven a cifrar con `APP_KEY`. Al ser cifrado no determinista, estas columnas no se pueden buscar con `LIKE`, ordenar ni indexar; todo acceso debe pasar por el modelo. Los datos previos se cifraron con la migración `2026_11_28_000003_rec10_cifrar_historia_clinica` y `auditoria_clinica` conserva los valores anteriores en texto plano (ver `DBA-03_seguridad.md`, sección "Auditoría y cifrado").
+
 **Llaves foráneas.**
 
 - `cedula_medico` → `medico.cedula` (`ON DELETE RESTRICT`, `ON UPDATE CASCADE`).
@@ -597,10 +599,10 @@ Los campos sensibles de `beneficiarios` se guardan cifrados y se exponen descifr
 | `cedula_medico` | `bigint(20) unsigned` | No | INDEX | NULL | Cédula del médico que atiende. |
 | `id_cita` | `bigint(20) unsigned` | Sí | INDEX | `NULL` | Cita que originó la historia clínica. |
 | `fecha` | `date` | No | INDEX | NULL | Fecha de la atención clínica. |
-| `motivo_consulta` | `text` | Sí | — | `NULL` | Motivo por el que el paciente consulta. |
-| `antecedentes` | `text` | Sí | — | `NULL` | Antecedentes personales y familiares registrados. |
-| `examen_fisico` | `text` | Sí | — | `NULL` | Hallazgos del examen físico. |
-| `observaciones` | `text` | Sí | — | `NULL` | Observaciones clínicas adicionales. |
+| `motivo_consulta` | `text` | Sí | — | `NULL` | Motivo por el que el paciente consulta; cifrado con cast `encrypted`. |
+| `antecedentes` | `text` | Sí | — | `NULL` | Antecedentes personales y familiares registrados; cifrados con cast `encrypted`. |
+| `examen_fisico` | `text` | Sí | — | `NULL` | Hallazgos del examen físico; cifrados con cast `encrypted`. |
+| `observaciones` | `text` | Sí | — | `NULL` | Observaciones clínicas adicionales; cifradas con cast `encrypted`. |
 | `activo` | `tinyint(1)` | No | — | `1` | Indica si la historia clínica está activa. |
 | `created_at` | `datetime` | Sí | — | `NULL` | Fecha y hora de creación del registro. |
 | `updated_at` | `datetime` | Sí | — | `NULL` | Fecha y hora de la última actualización del registro. |
