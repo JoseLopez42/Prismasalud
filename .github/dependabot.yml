@@ -17,6 +17,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Las versiones mayores se evalúan a mano; Dependabot solo propone menores, parches y seguridad
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
 
   # npm: el lockfile se revisa cada mes y sus cambios llegan en un solo PR.
   - package-ecosystem: "npm"
@@ -34,6 +39,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Las versiones mayores se evalúan a mano; Dependabot solo propone menores, parches y seguridad
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
 
   # GitHub Actions: también se revisan cada mes; los PR se etiquetan como dependencias.
   - package-ecosystem: "github-actions"
@@ -51,3 +61,8 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Las versiones mayores se evalúan a mano; Dependabot solo propone menores, parches y seguridad
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
