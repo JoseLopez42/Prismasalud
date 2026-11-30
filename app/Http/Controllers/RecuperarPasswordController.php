@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Usuario;
 use App\Mail\CodigoRecuperacionMail;
+use App\Models\Usuario;
+use App\Support\LogSeguro;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rules\Password;
 
@@ -67,7 +69,15 @@ class RecuperarPasswordController extends Controller
             $usuario->save();
 
             // Envía el correo con el código (ver app/Mail/CodigoRecuperacionMail.php)
-            Mail::to($usuario->correo)->send(new CodigoRecuperacionMail($codigo, $usuario->nombres));
+            try {
+                Mail::to($usuario->correo)->send(new CodigoRecuperacionMail($codigo, $usuario->nombres));
+            } catch (\Throwable $e) {
+                Log::error('Fallo al enviar correo', [
+                    'tipo' => CodigoRecuperacionMail::class,
+                    'error' => LogSeguro::limpiar($e->getMessage()),
+                    'excepcion' => class_basename($e),
+                ]);
+            }
         }
 
         // El correo queda en sesión para que el paso 2 no lo vuelva a
@@ -77,7 +87,7 @@ class RecuperarPasswordController extends Controller
         $request->session()->forget('recuperar_cedula');
 
         return redirect()->route('recuperar.verificar.form')
-                          ->with('exito', 'Si el correo está registrado, te enviamos un código de recuperación.');
+            ->with('exito', 'Si el correo está registrado, te enviamos un código de recuperación.');
     }
 
     /**
@@ -87,7 +97,7 @@ class RecuperarPasswordController extends Controller
     public function mostrarFormularioVerificar()
     {
         // Sin correo en sesión no hay código pendiente de validar.
-        if (!session('recuperar_correo')) {
+        if (! session('recuperar_correo')) {
             return redirect()->route('recuperar.solicitar.form');
         }
 
@@ -102,7 +112,7 @@ class RecuperarPasswordController extends Controller
      */
     public function verificarCodigo(Request $request)
     {
-        if (!session('recuperar_correo')) {
+        if (! session('recuperar_correo')) {
             return redirect()->route('recuperar.solicitar.form');
         }
 
@@ -117,9 +127,9 @@ class RecuperarPasswordController extends Controller
 
         // Código ausente, vencido o ya agotado: se limpia y se devuelve
         // siempre el mismo mensaje, sin contar el caso concreto.
-        if (!$usuario
-            || !$usuario->codigo
-            || !$usuario->codigo_expira_en
+        if (! $usuario
+            || ! $usuario->codigo
+            || ! $usuario->codigo_expira_en
             || $usuario->codigo_expira_en->lt(now())
             || $usuario->codigo_intentos >= self::MAX_INTENTOS) {
             if ($usuario) {
@@ -129,7 +139,7 @@ class RecuperarPasswordController extends Controller
             return back()->withErrors(['codigo' => self::MENSAJE_CODIGO_INVALIDO]);
         }
 
-        if (!Hash::check($request->codigo, $usuario->codigo)) {
+        if (! Hash::check($request->codigo, $usuario->codigo)) {
             // En el quinto fallo se invalida de una vez; no se muestra
             // un mensaje distinto para no revelar el estado de la cuenta.
             if ($usuario->codigo_intentos + 1 >= self::MAX_INTENTOS) {
@@ -154,7 +164,7 @@ class RecuperarPasswordController extends Controller
      */
     public function mostrarFormularioNuevaContrasena()
     {
-        if (!$this->usuarioConCodigoValidado()) {
+        if (! $this->usuarioConCodigoValidado()) {
             return redirect()->route('recuperar.solicitar.form');
         }
 
@@ -171,7 +181,7 @@ class RecuperarPasswordController extends Controller
 
         // El código se validó en un paso anterior (o en otro navegador,
         // o la sesión expiró), así que se vuelve al inicio del flujo.
-        if (!$usuario) {
+        if (! $usuario) {
             return redirect()->route('recuperar.solicitar.form');
         }
 
@@ -190,10 +200,10 @@ class RecuperarPasswordController extends Controller
         ], [
             // El rule Password reporta con las claves "password.*" (no
             // "contrasena.*"), por eso los mensajes van con ese prefijo.
-            'password.mixed'      => 'La contraseña debe tener al menos una letra mayúscula y una minúscula.',
-            'password.numbers'    => 'La contraseña debe tener al menos un número.',
-            'password.symbols'    => 'La contraseña debe tener al menos un signo especial (por ejemplo ! @ # $ % & * ?).',
-            'password.min'        => 'La contraseña debe tener al menos 8 caracteres.',
+            'password.mixed' => 'La contraseña debe tener al menos una letra mayúscula y una minúscula.',
+            'password.numbers' => 'La contraseña debe tener al menos un número.',
+            'password.symbols' => 'La contraseña debe tener al menos un signo especial (por ejemplo ! @ # $ % & * ?).',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
             'contrasena.confirmed' => 'Las contraseñas no coinciden.',
             'contrasena_confirmation.required' => 'Debes confirmar tu nueva contraseña.',
         ]);
@@ -214,14 +224,14 @@ class RecuperarPasswordController extends Controller
     {
         $cedula = session('recuperar_cedula');
 
-        if (!$cedula) {
+        if (! $cedula) {
             return null;
         }
 
         return Usuario::where('cedula', $cedula)
-                      ->whereNotNull('codigo')
-                      ->where('codigo_expira_en', '>=', now())
-                      ->first();
+            ->whereNotNull('codigo')
+            ->where('codigo_expira_en', '>=', now())
+            ->first();
     }
 
     /**

@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\LicenciaActivadaMail;
 use App\Models\Licencia;
 use App\Models\Plan;
 use App\Models\Usuario;
-use App\Mail\LicenciaActivadaMail;
+use App\Support\LogSeguro;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -49,8 +51,12 @@ class SuperAdminEmpresaController extends Controller
 
         $nombresEstado = ['activa' => 'Activas', 'por_vencer' => 'Por vencer', 'vencida' => 'Vencidas', 'suspendida' => 'Suspendidas'];
         $filtros = [];
-        if ($busqueda !== '') { $filtros[] = 'Búsqueda: "' . $busqueda . '"'; }
-        if (isset($nombresEstado[$estado])) { $filtros[] = 'Estado: ' . $nombresEstado[$estado]; }
+        if ($busqueda !== '') {
+            $filtros[] = 'Búsqueda: "'.$busqueda.'"';
+        }
+        if (isset($nombresEstado[$estado])) {
+            $filtros[] = 'Estado: '.$nombresEstado[$estado];
+        }
 
         return response()->json([
             'filtros' => $filtros ? implode(' · ', $filtros) : 'Sin filtros (todas las empresas)',
@@ -115,7 +121,7 @@ class SuperAdminEmpresaController extends Controller
         }
 
         return redirect()->route('superadmin.empresas.index')
-            ->with('exito', 'Los datos de "' . $licencia->nombre_ips . '" se guardaron.');
+            ->with('exito', 'Los datos de "'.$licencia->nombre_ips.'" se guardaron.');
     }
 
     // Suspender / reactivar / activar (no se borra nada)
@@ -144,13 +150,18 @@ class SuperAdminEmpresaController extends Controller
                     Mail::to($destinatarios)->send(new LicenciaActivadaMail($licencia, $admin?->nombres ?? ''));
                     $aviso = ' y se envio un correo a la empresa y al administrador.';
                 } catch (\Throwable $e) {
-                    $aviso = ' (no se pudo enviar el correo: ' . $e->getMessage() . ')';
+                    Log::error('Fallo al enviar correo', [
+                        'tipo' => LicenciaActivadaMail::class,
+                        'error' => LogSeguro::limpiar($e->getMessage()),
+                        'excepcion' => class_basename($e),
+                    ]);
+                    $aviso = ' (no se pudo enviar el correo de notificación).';
                 }
             } else {
                 $aviso = ' (sin correo para notificar).';
             }
 
-            return back()->with('exito', 'La licencia de "' . $licencia->nombre_ips . '" quedo activa' . $aviso);
+            return back()->with('exito', 'La licencia de "'.$licencia->nombre_ips.'" quedo activa'.$aviso);
         }
 
         $suspender = $licencia->estado !== 'suspendida';
@@ -167,8 +178,8 @@ class SuperAdminEmpresaController extends Controller
         $licencia->update(['estado' => $suspender ? 'suspendida' : 'activa']);
 
         return back()->with('exito', $suspender
-            ? '"' . $licencia->nombre_ips . '" quedó suspendida.'
-            : '"' . $licencia->nombre_ips . '" quedó activa de nuevo.');
+            ? '"'.$licencia->nombre_ips.'" quedó suspendida.'
+            : '"'.$licencia->nombre_ips.'" quedó activa de nuevo.');
     }
 
     /**
@@ -193,9 +204,9 @@ class SuperAdminEmpresaController extends Controller
         if ($busqueda !== '') {
             $consulta->where(function ($q) use ($busqueda) {
                 $q->where('nombre_ips', 'like', "%{$busqueda}%")
-                  ->orWhere('nit', 'like', "%{$busqueda}%")
-                  ->orWhere('contacto_nombre', 'like', "%{$busqueda}%")
-                  ->orWhere('contacto_email', 'like', "%{$busqueda}%");
+                    ->orWhere('nit', 'like', "%{$busqueda}%")
+                    ->orWhere('contacto_nombre', 'like', "%{$busqueda}%")
+                    ->orWhere('contacto_email', 'like', "%{$busqueda}%");
             });
         }
 
@@ -225,11 +236,22 @@ class SuperAdminEmpresaController extends Controller
 
     private function etiquetaEstado(Licencia $l): string
     {
-        if ($l->estado === 'inactiva') return 'Pendiente';
-        if ($l->estado === 'suspendida') return 'Suspendida';
-        if ($l->estaVencida()) return 'Vencida';
-        if ($l->estaPorVencer()) return 'Por vencer';
-        if ($l->estado === 'prueba') return 'En prueba';
+        if ($l->estado === 'inactiva') {
+            return 'Pendiente';
+        }
+        if ($l->estado === 'suspendida') {
+            return 'Suspendida';
+        }
+        if ($l->estaVencida()) {
+            return 'Vencida';
+        }
+        if ($l->estaPorVencer()) {
+            return 'Por vencer';
+        }
+        if ($l->estado === 'prueba') {
+            return 'En prueba';
+        }
+
         return 'Activa';
     }
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AsignarIdSolicitud;
 use App\Http\Middleware\EsAdministrador;
 use App\Http\Middleware\EsFarmaceuta;
 use App\Http\Middleware\EsMedico;
@@ -10,6 +11,9 @@ use App\Http\Middleware\VerificarLicencia;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -27,9 +31,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'verificarlicencia' => VerificarLicencia::class,
         ]);
 
-        // DBA-03: en TODAS las páginas web, antes de cada petición, le dice a
-        // MariaDB qué persona tiene la sesión (@usuario_app) para la auditoría.
+        // REC-09: primero contextualizamos los logs y luego registramos al
+        // usuario de la sesión para la auditoría de MariaDB (@usuario_app).
         $middleware->web(append: [
+            AsignarIdSolicitud::class,
             RegistrarUsuarioAuditoria::class,
         ]);
     })
@@ -48,4 +53,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'password_confirmation',
             'password_actual',
         ]);
-    })->create();
+    })
+    ->booted(function (): void {
+        // REC-09: el monitoreo externo usa /up; si la base no responde,
+        // la excepción hace que Laravel devuelva 500.
+        Event::listen(DiagnosingHealth::class, function (): void {
+            DB::select('select 1');
+        });
+    })
+    ->create();
