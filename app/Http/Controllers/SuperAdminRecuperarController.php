@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\LogSeguro;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,12 +18,14 @@ use Illuminate\Support\Facades\Mail;
 class SuperAdminRecuperarController extends Controller
 {
     private const MINUTOS_VALIDEZ = 10;
+
     private const MAX_INTENTOS = 5;
 
     // ---------- PASO 1: pedir el correo ----------
     public function paso1()
     {
         $this->iniciarSesionPhp();
+
         return view('superadmin.recuperar', ['paso' => 1]);
     }
 
@@ -63,7 +66,11 @@ class SuperAdminRecuperarController extends Controller
                     }
                 );
             } catch (\Throwable $e) {
-                Log::error('No se pudo enviar el código de recuperación del superadmin: ' . $e->getMessage());
+                Log::error('Fallo al enviar correo', [
+                    'tipo' => 'Mail::html',
+                    'error' => LogSeguro::limpiar($e->getMessage()),
+                    'excepcion' => class_basename($e),
+                ]);
             }
         }
 
@@ -104,12 +111,14 @@ class SuperAdminRecuperarController extends Controller
 
         if (time() > $estado['expira'] || $estado['intentos'] >= self::MAX_INTENTOS) {
             unset($_SESSION['sa_rec']);
+
             return redirect()->route('superadmin.recuperar')
                 ->withErrors(['email' => 'El código venció o hiciste muchos intentos. Pide uno nuevo.']);
         }
 
         if (! $estado['existe'] || ! Hash::check($datos['codigo'], $estado['hash'])) {
             $_SESSION['sa_rec']['intentos']++;
+
             return back()->withErrors(['codigo' => 'El código no es correcto.']);
         }
 
@@ -138,6 +147,7 @@ class SuperAdminRecuperarController extends Controller
         $estado = $_SESSION['sa_rec'] ?? null;
         if (! $estado || ! ($estado['verificado'] ?? false) || time() > $estado['expira']) {
             unset($_SESSION['sa_rec']);
+
             return redirect()->route('superadmin.recuperar');
         }
 
@@ -176,12 +186,15 @@ class SuperAdminRecuperarController extends Controller
     // ---------- Ayudas ----------
     private function iniciarSesionPhp(): void
     {
-        if (session_status() === PHP_SESSION_NONE) { session_start(); }
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
     }
 
     private function ocultarCorreo(string $correo): string
     {
         [$usuario, $dominio] = array_pad(explode('@', $correo, 2), 2, '');
-        return substr($usuario, 0, 2) . str_repeat('*', max(strlen($usuario) - 2, 3)) . '@' . $dominio;
+
+        return substr($usuario, 0, 2).str_repeat('*', max(strlen($usuario) - 2, 3)).'@'.$dominio;
     }
 }
