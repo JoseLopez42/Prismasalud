@@ -2,38 +2,77 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
 class InvimaMedicamentoService
 {
     public const LIMITE = 300;
 
     private const API_URL = 'https://www.datos.gov.co/resource/i7cb-raxc.json';
+
     private const FILAS_API = 2000;
+
+    private const HORAS_CACHE = 12;
+
+    private const MENSAJE_ERROR = 'No se pudo consultar el catálogo de medicamentos. Intente nuevamente más tarde.';
 
     public function buscar(string $buscar = ''): array
     {
-        $buscar = trim($buscar);
+        // Una sola normalización para la consulta y la clave: mayúsculas y sin tildes, como espera la API.
+        $termino = Str::upper(Str::ascii(trim($buscar)));
+        $clave = 'invima:'.md5($termino);
 
-        $url = self::API_URL . '?' . http_build_query([
-            '$select' => 'principioactivo, formafarmaceutica, cantidad, unidadmedida, '
-                       . 'max(descripcionatc) as descripcionatc, '
-                       . "min(expedientecum || '-' || consecutivocum) as codigo, "
-                       . 'count(*) as registros',
-            '$where' => $this->condicion($buscar),
-            '$group' => 'principioactivo, formafarmaceutica, cantidad, unidadmedida',
-            '$order' => 'count(*) DESC',
-            '$limit' => self::FILAS_API,
-        ], '', '&', PHP_QUERY_RFC3986);
+        try {
+            return Cache::remember($clave, now()->addHours(self::HORAS_CACHE), function () use ($termino): array {
+                $url = self::API_URL.'?'.http_build_query([
+                    '$select' => 'principioactivo, formafarmaceutica, cantidad, unidadmedida, '
+                               .'max(descripcionatc) as descripcionatc, '
+                               ."min(expedientecum || '-' || consecutivocum) as codigo, "
+                               .'count(*) as registros',
+                    '$where' => $this->condicion($termino),
+                    '$group' => 'principioactivo, formafarmaceutica, cantidad, unidadmedida',
+                    '$order' => 'count(*) DESC',
+                    '$limit' => self::FILAS_API,
+                ], '', '&', PHP_QUERY_RFC3986);
 
-        $respuesta = $this->consultarApi($url);
+                $respuesta = Http::timeout(8)
+                    ->connectTimeout(3)
+                    ->withHeaders([
+                        'Accept' => 'application/json',
+                        'User-Agent' => 'PrismaSalud-PHP-Client/1.0',
+                    ])
+                    ->withOptions(['max_redirects' => 3])
+                    ->retry(2, 200, fn (\Throwable $e) => $e instanceof ConnectionException)
+                    ->throw()
+                    ->get($url);
 
-        if ($respuesta['error'] !== null) {
-            return ['medicamentos' => [], 'error' => $respuesta['error']];
+                return $this->procesarRespuesta($respuesta->json() ?? []);
+            });
+        } catch (RequestException $e) {
+            $codigo = $e->response->status();
+        } catch (ConnectionException $e) {
+            $codigo = 0;
         }
 
+        Log::warning('Fallo al consultar el catálogo INVIMA', [
+            'codigo' => $codigo,
+            'termino' => $termino,
+        ]);
+
+        return ['medicamentos' => [], 'error' => self::MENSAJE_ERROR];
+    }
+
+    private function procesarRespuesta(array $datos): array
+    {
         $grupos = [];
 
-        foreach ($respuesta['datos'] ?? [] as $med) {
-            if (!is_array($med)) {
+        foreach ($datos as $med) {
+            if (! is_array($med)) {
                 continue;
             }
 
@@ -42,7 +81,7 @@ class InvimaMedicamentoService
             $grupos[$nombre][] = [
                 'codigo' => $med['codigo'] ?? '',
                 'nombre' => $nombre,
-                'presentacion' => trim(($med['formafarmaceutica'] ?? '') . ' ' . ($med['cantidad'] ?? '') . ' ' . ($med['unidadmedida'] ?? '')),
+                'presentacion' => trim(($med['formafarmaceutica'] ?? '').' '.($med['cantidad'] ?? '').' '.($med['unidadmedida'] ?? '')),
                 'descripcion' => $med['descripcionatc'] ?? '',
             ];
         }
@@ -78,47 +117,13 @@ class InvimaMedicamentoService
         ];
     }
 
-    private function consultarApi(string $url): array
-    {
-        $ch = curl_init($url);
-
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_ENCODING, '');
-        curl_setopt($ch, CURLOPT_USERAGENT, 'PrismaSalud-PHP-Client/1.0');
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/json']);
-
-        $respuesta = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_errno($ch) ? curl_error($ch) : null;
-
-        curl_close($ch);
-
-        if ($error || $httpCode !== 200) {
-            return [
-                'datos' => null,
-                'error' => [
-                    'codigo' => $httpCode,
-                    'detalle' => $error ?: 'Sin error especifico',
-                    'url' => $url,
-                ],
-            ];
-        }
-
-        return [
-            'datos' => json_decode($respuesta, true),
-            'error' => null,
-        ];
-    }
-
     private function condicion(string $buscar): string
     {
         $where = "estadocum = 'Activo'";
 
         if ($buscar !== '') {
-            $texto = str_replace("'", "''", mb_strtoupper($buscar, 'UTF-8'));
+            // El término ya llegó normalizado desde buscar().
+            $texto = str_replace("'", "''", $buscar);
             $where .= " AND (upper(principioactivo) like '%{$texto}%' OR upper(producto) like '%{$texto}%')";
         }
 
