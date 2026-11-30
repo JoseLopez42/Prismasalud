@@ -99,9 +99,8 @@
 
                     @if ($errorApi)
                         <div class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-md px-4 py-3 mb-4">
-                            <p class="font-bold">No se pudo consultar la API.</p>
-                            <p><strong>Código HTTP:</strong> {{ $errorApi['codigo'] }}</p>
-                            <p><strong>Detalle:</strong> {{ $errorApi['detalle'] }}</p>
+                            <p class="font-bold">No se pudo completar la consulta.</p>
+                            <p>{{ $errorApi }}</p>
                         </div>
                     @endif
 

@@ -35,13 +35,10 @@
         @endif
     </form>
 
-    {{-- DEPURACION: si la API falla, mostramos el motivo exacto --}}
     @if ($error)
         <div class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-md px-4 py-3 mb-4">
-            <p class="font-bold">⚠️ Error en la peticion:</p>
-            <p><strong>Codigo HTTP:</strong> {{ $error['codigo'] }}</p>
-            <p><strong>Detalle cURL:</strong> {{ $error['detalle'] }}</p>
-            <p class="break-all"><strong>URL consultada:</strong> <code>{{ $error['url'] }}</code></p>
+            <p class="font-bold">No se pudo completar la consulta.</p>
+            <p>{{ $error }}</p>
         </div>
     @endif
 
